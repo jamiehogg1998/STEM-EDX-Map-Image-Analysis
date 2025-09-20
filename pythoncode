@@ -1,0 +1,91 @@
+import numpy as np
+from numpy.fft import fft2, fftshift
+import matplotlib.pyplot as plt
+from PIL import Image
+from scipy.ndimage import center_of_mass
+import math
+
+# Load your EDX map (assuming a TIFF file here)
+tiff_file_path = 'C:/Users/44787/OneDrive - University of Cambridge/Documents/PhD/Experimental/Experimental Data/TEM/Au-Pt-Pd/24Pd/ESRF Post Mortem 24Pd/650C 10 h/24Pd_650C_10h_630kx_EDX_Pt_raw.tif' #/Documents/PhD/Experimental/Experimental Data/TEM/Au-Pt-X/24Pd/ESRF Post Mortem 24Pd/550C 10 h/Processed Figures/24Pd 550C 10 h 900 kx Spinoal 001ZA EDX Binned 4 no scale 326 pixels 8 bit.tif'
+image = Image.open(tiff_file_path)
+image_array = np.array(image)
+
+# Perform FFT and shift zero frequency component to center
+fft_image = fftshift(fft2(image_array))
+fft_magnitude = np.abs(fft_image)
+
+# Display the FFT magnitude image
+plt.imshow(np.log(fft_magnitude), cmap='gray')
+plt.title('FFT of EDX Map')
+plt.show()
+def radial_integrate(image, num_bins):
+    # Calculate the center of the image
+    center = np.array(center_of_mass(image))
+
+    # Create coordinate grids
+    y, x = np.indices(image.shape)
+
+    # Calculate the distances from the center
+    r = np.sqrt((x - center[1]) ** 2 + (y - center[0]) ** 2)
+
+    # Define the bin edges and compute the histogram
+    max_r = np.max(r)
+    bins = np.linspace(0, max_r, num_bins + 1)
+    radial_sum, _ = np.histogram(r, bins=bins, weights=image)
+    radial_count, _ = np.histogram(r, bins=bins)
+
+    # To avoid division by zero, set zero counts to one (though they should not affect the result)
+    radial_count[radial_count == 0] = 1
+
+    # Calculate the radial intensity (sum or mean)
+    radial_intensity = radial_sum / radial_count
+
+    return bins, radial_intensity
+
+# Example usage
+num_bins = 256
+bins, radial_intensity = radial_integrate(fft_magnitude, num_bins)
+
+# Plotting the radial intensity
+plt.figure()
+plt.scatter(bins[:-1], radial_intensity)
+plt.xlabel('Radius')
+plt.ylabel('Radial Intensity')
+plt.title('Radial Intensity Profile')
+plt.show()
+
+# Convert pixel frequency to spatial frequency
+pixel_size = 171.43/512  # Replace with your actual pixel size in nm
+image_dimension = 512
+wavelength = np.zeros(num_bins)
+for i in range(num_bins):
+    try:
+        wavelength[i]=image_dimension/bins[i]*pixel_size
+    except:
+        wavelength[i]=math.nan
+# print(wavelength)
+
+# Plotting the wavelength distribution
+plt.figure()
+plt.scatter(wavelength, radial_intensity)
+plt.xlabel('Wavelength (nm)')
+plt.ylabel('Intensity')
+plt.title('Wavelength Intensity Profile')
+plt.show()
+
+# Step 2: Get the sorting indices from the reference array
+sorting_indices = np.argsort(radial_intensity)
+
+# Step 3: Apply these indices to reorder the target array
+sorted_wavelength = wavelength[sorting_indices]
+sorted_radial_intensity = radial_intensity[sorting_indices]
+
+if np.isinf(sorted_wavelength[-1]):
+    sorted_wavelength = sorted_wavelength[:-1]
+    sorted_radial_intensity = sorted_radial_intensity[:-1]
+
+#Exporting wavelength distribution as text file
+data = np.column_stack((wavelength, radial_intensity))
+np.savetxt('C:/Users/44787/OneDrive - University of Cambridge/Documents/PhD/Experimental/Experimental Data/TEM/Au-Pt-Pd/24Pd/ESRF Post Mortem 24Pd/EDX Maps for FFT Analysis/24Pd 650C 10 h 630 kx 256bin.txt', data, header='x y', comments='', fmt='%f')
+
+
